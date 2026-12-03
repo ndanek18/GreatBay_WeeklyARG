@@ -13,9 +13,9 @@ library(writexl) #for exporting tables into excel
 library(ggnewscale) #to add an additional scale for ellipses on pcoa plots
 library(ggh4x) #for adding second x axis label under replicate numbers
 library(ggh4x) #for centering location names under the 3 replicates on x axis
-library(patchwork)
+library(patchwork) #allow plots to be combined together into one plot
 library(grid)
-
+library(purrr)
 
 #### ====================================================================== ####
 #LOADING IN AND CONCATENTING .MAPSTAT.FILTERED AND .MAPSTAT FILES FOR EACH SAMPLE
@@ -75,16 +75,12 @@ mOTU_files <- list.files(input_directory_mOTUs,
                            full.names = TRUE,
                            recursive = TRUE)
 
-
 # Fix the name of the files to match the sample id
 mOTU_file_names <- gsub(input_directory_mOTUs, "", mOTU_files) # replace input directory with blank space
 mOTU_file_names <- gsub(file_pattern2, "", mOTU_file_names) # replace file pattern with blank space
 mOTU_file_names <- gsub("^/", "", mOTU_file_names) # remove forward slashes, need to escape the forward 
 
-
 names(mOTU_files) <- mOTU_file_names
-
-
 
 mOTU_files # check they are all there
 
@@ -96,25 +92,15 @@ mOTU_files # check they are all there
                               #.id = "sampleid")
 
 
-
 # Read files and combine them into one data table using data.table package
 mOTU_file_concat <- rbindlist(
   lapply(names(mOTU_files), function(sample_id) {
-    
-    dt <- fread(
-      mOTU_files[[sample_id]],
-      skip = 6,
-      sep = "\t",
-      colClasses = "character"
-    )
-    
+    dt <- fread(mOTU_files[[sample_id]], skip = 6,
+      sep = "\t",colClasses = "character")
     dt[, sampleid := sample_id]
-    
     dt
   }),
-  use.names = TRUE,
-  fill = TRUE
-)
+  use.names = TRUE, fill = TRUE)
 
 #move sampleid to the first column
 setcolorder(mOTU_file_concat, c("sampleid", setdiff(names(mOTU_file_concat), "sampleid")))
@@ -130,7 +116,6 @@ unique(mOTU_file_concat$sampleid)
 
 #check number of rows per sample
 table(mOTU_file_concat$sampleid)
-
 
 #infer the correct type per column after everything is combined as character
 mOTU_file_concat <- mOTU_file_concat %>%
@@ -242,6 +227,14 @@ PanRes_metadata %>%
 #2 pan_6161_v1.0.1        NA   
 #3 pan_6625_v1.0.1        NA   
 #4 pan_8597_v1.0.1        NA   
+#these 4 are Present in PanRes metadata, but their classes are unassigned.
+
+#rename NA arg class to "unclassified"
+all_joined <- all_joined %>%
+  mutate(
+    class = ifelse(is.na(class), "Unclassified", class))
+
+
 
 #### ====================================================================== ####
 #CALCULATIONS FOR STANDARDIZED COUNTS, MEANS, STANDARD ERROR 
@@ -303,11 +296,11 @@ ARG_palette <- c(
   "#B8B8E8", 
   "#A8D5BA", 
   "#F6C98B",  
-  "#D9B8D8", 
+  "#C4A58A",
   "#A6CEE3",  
   "#6FB5AA", 
   "#F4A582",  
-  "#C6B4CE")
+  "#EBC0C8")
 
 Site_palette <- c(
   "LAMP" = "#332288",  
@@ -342,7 +335,6 @@ ggplot(all_joined, aes(x = Location, y = fragmentCount, fill = class)) + all_bar
     legend.text = element_text(size = 8))
 
   
-
 #stacked bar plot of site vs standardized fragment count(to mOTU sums)
 #FOR POSTER
 stacked_bar <- ggplot(all_joined, aes(x = Location, y = fragmentCount_prop_eachARG, fill = class)) + 
@@ -491,7 +483,6 @@ ARG_class_lines <- plot_grid(ARG_class_lines,arrow_plot, ncol = 1, rel_heights =
 ARG_class_lines
 
 
-
 #OPTION 3 ARG BARPLOT WITH GRAY RECTANGLES BEHIND EVERY OTHER SITE
 #SITE REPLICATE NUMBERS REMOVED 
 
@@ -535,7 +526,7 @@ ARG_class_rect2
 #save plot
 ggsave(
   "C:/Users/ndane/OneDrive - USNH/Documents/R/Harvey_Lab/ARGprofiler/figures/ARG_Class_Shaded_Barplot.png",
-  plot = ARG_class_rect2, width = 12,height = 10, units = "in")
+  plot = ARG_class_rect2, width = 10,height = 6, units = "in")
 
 #FOURTH OPTION: VERTICAL DOTTED LINES INSTEAD OF SHADED RECTANGLES TO DISTINGUISH SITES
 #SITE REPLICATE NUMBERS REMOVED
@@ -568,7 +559,6 @@ ARG_class_lines2 <- plot_grid(ARG_class_lines2,arrow_plot, ncol = 1, rel_heights
 ARG_class_lines2
 
 
-
 #stacked bar plot of Date vs RAW fragment count faceted by site 
 ggplot(all_joined, aes(x = Month, y = fragmentCount, fill = class)) + all_bars + 
     labs( x = "Month", y = "Fragment Count",
@@ -576,8 +566,6 @@ ggplot(all_joined, aes(x = Month, y = fragmentCount, fill = class)) + all_bars +
     facet_wrap("Location", nrow = 1, ncol = 7) + scale_fill_manual(values = ARG_palette) +
   theme(legend.position = "bottom",
         axis.text.x = element_text(angle = 45, hjust = 1, size = 7))
-  
- 
 
 #stacked bar plot of Date vs STANDARDIZED fragment count, faceted by site
 ggplot(all_joined, aes(x = Month, y = fragmentCount_prop_eachARG, fill = class)) + all_bars + 
@@ -615,7 +603,7 @@ ggplot(ARG_summary2, aes(x = Month, y = mean_frags, color = Location, group = Lo
 #scatterplot of standardized fragment count vs log chlorophyll by location
 #FOR POSTER
 Chlorophyll_scatter <- ggplot(all_joined, aes(x = log(as.numeric(chlorophyll_ug_per_L)), y = as.numeric(fragmentCount_prop_eachARG), color = Location, shape = Shape)) + 
-  geom_point(size = 6)  + theme_classic() + scale_shape_manual(values = c(
+  geom_point(size = 4)  + theme_classic() + scale_shape_manual(values = c(
     "Tidal sites" = 17,  # triangle for salty
     "Nontidal sites" = 16 )) + # circle for fresh
   labs(x = "log Chlorophyll (ug/L)", y = "Standardized ARG fragment count", shape = "Site Type") + 
@@ -625,10 +613,13 @@ Chlorophyll_scatter <- ggplot(all_joined, aes(x = log(as.numeric(chlorophyll_ug_
         axis.text.x = element_text(size = 11),
         axis.text.y = element_text(size = 12)) 
 
+#view plot
+Chlorophyll_scatter
+
 #save plot
 ggsave(
   "C:/Users/ndane/OneDrive - USNH/Documents/R/Harvey_Lab/ARGprofiler/figures/Chlorophyll_scatter.png",
-  plot = Chlorophyll_scatter, width = 12,height = 10, units = "in")
+  plot = Chlorophyll_scatter, width = 6,height = 5, units = "in")
 
 
 
@@ -872,49 +863,177 @@ All_pcoa <- ggplot(pcoa_points, aes(x = PCoA1, y = PCoA2)) +
     axis.text.x = element_text(size = 11),
     axis.text.y = element_text(size = 12),
     legend.position = "right")
+
 All_pcoa
 
 #save plot
 ggsave(
   "C:/Users/ndane/OneDrive - USNH/Documents/R/Harvey_Lab/ARGprofiler/figures/All_pcoa.png",
-  plot = All_pcoa, width = 12,height = 10, units = "in")
+  plot = All_pcoa, width = 5,height = 3, units = "in")
+
+#make same all_pcoa but with shaded ellipses
+All_pcoa_shaded <- ggplot(pcoa_points, aes(x = PCoA1, y = PCoA2)) +
+  # Points colored by location, shaped by tidal status
+  geom_point(aes(color = Location, shape = Shape), size = 6) +
+  scale_shape_manual(
+    name = "Site Type",
+    values = c(
+      "Tidal sites" = 17,
+      "Nontidal sites" = 16)) + # Color scale for locations
+  scale_color_manual(
+    name = "Location",
+    values = Site_palette) + # Start a separate color scale for ellipses
+  ggnewscale::new_scale_color() + stat_ellipse(
+    aes(
+      color = Shape,
+      fill = Shape,
+      group = Shape
+    ),
+    geom = "polygon",
+    alpha = 0.15,
+    linewidth = 1.5,
+    level = 0.95
+  ) +
+  
+  scale_color_manual(
+    name = "Ellipses",
+    values = c(
+      "Tidal sites" = "lightblue",
+      "Nontidal sites" = "pink")) +
+  scale_fill_manual(
+    name = "Ellipses",
+    values = c(
+      "Tidal sites" = "lightblue",
+      "Nontidal sites" = "pink"))  + theme_classic() +
+  labs(x = paste0("PCoA Axis 1 (", PCoA1_percent, "%)"),
+       y = paste0("PCoA Axis 2 (", PCoA2_percent, "%)")) +
+  xlim(-0.75, 1) + ylim(-1.5, 1.2) + theme(
+    legend.text = element_text(size = 9),
+    axis.title.x = element_text(size = 14),
+    axis.title.y = element_text(size = 14),
+    axis.text.x = element_text(size = 11),
+    axis.text.y = element_text(size = 12),
+    legend.position = "right")
+
+All_pcoa_shaded
+
+#save plot
+ggsave(
+  "C:/Users/ndane/OneDrive - USNH/Documents/R/Harvey_Lab/ARGprofiler/figures/All_ARG_Site_pcoa.png",
+  plot = All_pcoa_shaded, width = 6, height = 5, units = "in")
+
+#PERMNOVA test for differences tidal vs nontidal
+adonis2(arg_dist ~ Shape, data = pcoa_points, permutations = 999)
+#Tidal status explained 42.72% of the variation in ARG composition 
+#(PERMANOVA, pseudo-F = 9.185, R² = 0.4272, p = 0.001, 999 permutations)
 
 
-
-#PERMNOVA test for clustering
+#PERMNOVA test for location differences 
 adonis2(arg_dist ~ Location, data = pcoa_points, permutations = 999)
 #Location explained 64% of the variation in ARG composition 
 #(PERMANOVA, pseudo-F = 9.185, R² = 0.64, p = 0.001, 999 permutations)
+
+#pairwise PERMANOVA  to see which locations differ
+# Get all unique location combinations
+location_pairs <- combn(unique(pcoa_points$Location),2,simplify = FALSE)
+
+# Convert distance matrix to a matrix
+arg_dist_matrix <- as.matrix(arg_dist)
+
+# Run pairwise PERMANOVA
+pairwise_ARG_location <- map_dfr(location_pairs, function(pair) {
+  
+# Identify samples belonging to the two locations
+keep <- pcoa_points$Location %in% pair
+  
+# Subset distance matrix and metadata
+sub_dist <- as.dist(arg_dist_matrix[keep, keep])
+sub_metadata <- pcoa_points[keep, ]
+  
+# Run PERMANOVA
+result <- adonis2(sub_dist ~ Location,data = sub_metadata,
+    permutations = 999)
+  
+# Extract results
+data.frame(Location1 = pair[1],Location2 = pair[2],R2 = result$R2[1],
+    F = result$F[1],p = result$`Pr(>F)`[1])})
+
+# Adjust p-values for multiple comparisons
+pairwise_ARG_location <- pairwise_ARG_location %>%
+  mutate(p_adjusted = p.adjust(p, method = "BH")) %>%
+  arrange(p_adjusted)
+
+# View results
+pairwise_ARG_location
+
+
 
 location_month <- adonis2(arg_dist ~ Location + Month, data = pcoa_points, permutations = 999, by = "terms")
 location_month
 #both are significant
 
 #plot PCoA by month
-Month_pcoa <- ggplot(pcoa_points, aes(x = PCoA1, y = PCoA2, color = Month)) +
-  geom_point(size = 6) +
-  theme_classic() +
-    labs(
-    x = paste0("PCoA Axis 1 (", PCoA1_percent, "%)"),
+
+Month_pcoa <- ggplot(pcoa_points, aes(x = PCoA1, y = PCoA2)) +
+  stat_ellipse(aes(x = PCoA1, y = PCoA2,  # Shaded ellipses by month
+    fill = Month, color = Month, group = Month),
+  geom = "polygon", alpha = 0.15, linewidth = 1, level = 0.95) +
+  geom_point(aes(color = Month, shape = Shape), size = 6) + # Points colored by month and shaped by tidal status
+  labs(x = paste0("PCoA Axis 1 (", PCoA1_percent, "%)"),
     y = paste0("PCoA Axis 2 (", PCoA2_percent, "%)"),
-    color = "Month") + stat_ellipse() + theme_classic() +
-  scale_color_manual(values = Month_palette) + xlim(-1.5, 1.5) + ylim(-2, 1.8) +
-  theme(legend.text = element_text(size = 9), axis.title.x = element_text(size = 14),
-        axis.title.y = element_text(size = 14), axis.text.x = element_text(size = 11),
-        axis.text.y = element_text(size = 12))
+    color = "Month", fill = "Month", shape = "Site Type") +
+  theme_classic() +
+  scale_color_manual(values = Month_palette) +
+  scale_fill_manual(values = Month_palette) +
+  scale_shape_manual(values = c(16, 17)) +
+  xlim(-1.5, 1.5) + ylim(-2, 1.8) +
+  theme(legend.text = element_text(size = 9),
+    axis.title.x = element_text(size = 14),
+    axis.title.y = element_text(size = 14),
+    axis.text.x = element_text(size = 11),
+    axis.text.y = element_text(size = 12))
+
+# View plot
 Month_pcoa
 
 #save plot
 ggsave(
-  "C:/Users/ndane/OneDrive - USNH/Documents/R/Harvey_Lab/ARGprofiler/figures/Month_pcoa.png",
-  plot = Month_pcoa, width = 12,height = 10, units = "in")
+  "C:/Users/ndane/OneDrive - USNH/Documents/R/Harvey_Lab/ARGprofiler/figures/All_ARG_Month_pcoa.png",
+  plot = Month_pcoa, width = 6, height = 5, units = "in")
 
 
-
-#PERMNOVA test for clustering
+#PERMNOVA test 
 adonis2(arg_dist ~ Month, data = pcoa_points, permutations = 999)
 #month explained 25.4% of the variation in ARG composition 
 #(PERMANOVA, pseudo-F = 3.8639, R² = 0.254, p = 0.002, 999 permutations)
+#at leats one month is signigicantly different
+
+#figure out which months are different with pairwise PERMANOVA:
+month_comparisons_ARG <- combn(unique(pcoa_points$Month),2,simplify = FALSE)
+
+pairwise_month_ARG <- purrr::map_dfr(
+  month_comparisons_ARG,
+  function(months) {
+    keep <- pcoa_points$Month %in% months
+    dist_subset <- as.dist(
+      as.matrix(arg_dist)[keep, keep])
+    metadata_subset <- pcoa_points[keep, ]
+    result <- adonis2(
+      dist_subset ~ Month,
+      data = metadata_subset,
+      permutations = 999)
+    tibble(
+      Month1 = as.character(months[1]),
+      Month2 = as.character(months[2]),
+      R2 = result$R2[1],
+      F_value = result$F[1],
+      p_value = result$`Pr(>F)`[1])})
+
+pairwise_month_ARG <- pairwise_month_ARG %>%
+  mutate(
+    p_adjusted = p.adjust(p_value, method = "BH"))
+
+pairwise_month_ARG
 
 #PCoA for salty sites
 
@@ -972,12 +1091,23 @@ PCoA2_percent_salty <- round(eig_percent_salty[2], 1)
 
 #plot salty PCoA by Location
 Salty_pcoa_location <- ggplot(pcoa_points_salty, aes(x = PCoA1, y = PCoA2, color = Location)) +
-  geom_point(size = 4) +
+  geom_point(size = 6) +
   theme_classic() +
-  labs(title = "Saltwater sites", 
+  labs(title = "A. Tidal sites", 
     x = paste0("PCoA Axis 1 (", PCoA1_percent_salty, "%)"),
     y = paste0("PCoA Axis 2 (", PCoA2_percent_salty, "%)"),
-    color = "Location") + stat_ellipse() + theme_classic() +scale_color_manual(values = Site_palette) + xlim(-2, 1.5) + ylim(-2, 1.5)
+    color = "Location") + stat_ellipse(
+      aes(color = Location, fill = Location, group = Location),
+      geom = "polygon",
+      alpha = 0.15,
+      linewidth = 1.2,
+      level = 0.9
+    )  + theme_classic() +
+  scale_color_manual(values = Site_palette) + scale_fill_manual(values = Site_palette) + 
+  xlim(-1.5, 1) + ylim(-0.75, 0.75) + 
+  theme(axis.text.x = element_text(size = 12), axis.text.y = element_text(size = 12),
+        axis.title = element_text(size = 14), strip.text = element_text(size = 14),
+        legend.position = "bottom")
 
 Salty_pcoa_location
 
@@ -1066,20 +1196,40 @@ PCoA2_percent_fresh <- round(eig_percent_fresh[2], 1)
 
 #plot fresh PCoA by Location
 Fresh_pcoa_location <- ggplot(pcoa_points_fresh, aes(x = PCoA1, y = PCoA2, color = Location)) +
-  geom_point(size = 4) +
-  theme_classic() +
-  labs(title= "Freshwater sites",
+  geom_point(size = 6) +theme_classic() +
+  labs(title= "B. Nontidal sites",
     x = paste0("PCoA Axis 1 (", PCoA1_percent_fresh, "%)"),
     y = paste0("PCoA Axis 2 (", PCoA2_percent_fresh, "%)"),
-    color = "Location") + stat_ellipse() + theme_classic() +
-  scale_color_manual(values = Site_palette) + xlim(-2, 1.5) + ylim(-2, 1.5)
+    color = "Location") + stat_ellipse(
+      aes(color = Location, fill = Location, group = Location),
+      geom = "polygon",
+      alpha = 0.15,
+      linewidth = 1.2,
+      level = 0.9)  + theme_classic() +
+  scale_color_manual(values = Site_palette) + scale_fill_manual(values = Site_palette) +
+  xlim(-1.5, 1) + ylim(-0.75, 0.75) + 
+  theme(axis.text.x = element_text(size = 12), axis.text.y = element_text(size = 12),
+        axis.title = element_text(size = 14), strip.text = element_text(size = 14),
+        legend.position = "bottom")
 
 Fresh_pcoa_location
 
 #save plot
 ggsave(
-  "C:/Users/ndane/OneDrive - USNH/Documents/R/Harvey_Lab/ARGprofiler/figures/Fresh_pcoa_location.png",
-  plot = Fresh_pcoa_location, width = 12,height = 10, units = "in")
+  "C:/Users/ndane/OneDrive - USNH/Documents/R/Harvey_Lab/ARGprofiler/figures/Nontidal_pcoa_location.png",
+  plot = Fresh_pcoa_location, width = 12,height = 8, units = "in")
+
+#combine tidal and nontidal ARG pcoas
+pcoa_ARG_tidal_nontidal <- Salty_pcoa_location + Fresh_pcoa_location +
+  plot_layout(ncol = 2)
+
+#view combined plot
+pcoa_ARG_tidal_nontidal
+
+#save combined plot
+ggsave(
+  "C:/Users/ndane/OneDrive - USNH/Documents/R/Harvey_Lab/ARGprofiler/figures/pcoa_ARG_tidal_nontidal.png",
+  plot = pcoa_ARG_tidal_nontidal, width = 10, height = 5, units = "in")
 
 
 #plot fresh pcoa by month
@@ -1268,7 +1418,7 @@ colSums(motus4_combined[, ..sample_columns])
 #note: there are no mitochondria or chloroplasts 
 
 #### ====================================================================== ####
-#GRAPH MOTUS4 (MICROBIAL TAXONOMY) DATA
+#BARGRAPH MOTUS4 (MICROBIAL TAXONOMY) DATA
 
 #reshape data from wide to long format
 motus4_long <- melt(motus4_combined, id.vars = c("mOTU", "Taxonomy"),
@@ -1336,18 +1486,12 @@ class_colors <- c(
 
 
 #bar graph with replicates stacked on each other
-ggplot(motus4_long_meta,
-                     aes(x = Location,
-                         y = RelativeAbundance * 100,
+ggplot(motus4_long_meta,aes(x = Location, y = RelativeAbundance * 100,
                          fill = Class_grouped,)) + geom_bar(stat = "identity") +
   facet_wrap(~Month, ncol = 1) +
-  labs(
-    x = "Location",
-    y = "Relative abundance (%)",
-    fill = "Bacterial Class") +
-  theme_classic() +
-  theme(
-    axis.text.x = element_text(size = 12),
+  labs(x = "Location", y = "Relative abundance (%)",
+    fill = "Bacterial Class") + theme_classic() +
+  theme(axis.text.x = element_text(size = 12),
     axis.text.y = element_text(size = 12),
     axis.title = element_text(size = 14),
     strip.text = element_text(size = 14),
@@ -1366,43 +1510,34 @@ replicate_order <- c("1", "2", "3")
 # Create correct x-axis order
 correct_order <- unlist(
   lapply(location_order, function(loc) {
-    paste(loc, replicate_order, sep = "-")
-  }))
+    paste(loc, replicate_order, sep = "-")}))
 
 # Create location-replicate variable
 motus4_long_meta <- motus4_long_meta %>%
-  mutate(
-    Location = factor(Location, levels = location_order),
+  mutate(Location = factor(Location, levels = location_order),
     DNA_Number = factor(DNA_Number, levels = replicate_order),
     Location_Replicate = factor(
       paste(Location, DNA_Number, sep = "-"),
       levels = correct_order))
 
 #graph with replicates next to each other
-class_taxa <- ggplot(motus4_long_meta,
-                                   aes(x = Location_Replicate,
-                                       y = RelativeAbundance * 100,
+class_taxa <- ggplot(motus4_long_meta,aes(x = Location_Replicate,
+                                          y = RelativeAbundance * 100,
                                        fill = Class_grouped)) +
-  geom_col() +
-  facet_wrap(~Month, ncol = 1) +
-  labs(
-    x = "Location and replicate number",
-    y = "Relative abundance (%)",
+  geom_col() + facet_wrap(~Month, ncol = 1) +
+  labs(x = "Location and replicate number", y = "Relative abundance (%)",
     fill = "Bacterial Class") +
-  scale_x_discrete(
-    labels = function(x) {
+  scale_x_discrete(labels = function(x) {
       location <- sub("-.*", "", x)
       replicate <- sub(".*-", "", x)
       previous_location <- c("", head(location, -1))
       ifelse(location == previous_location,
              replicate,
              paste(replicate, location, sep = "\n"))
-    }
-  ) +
+    }) +
   scale_fill_manual(values = class_colors) +
   theme_classic() +
-  theme(
-    axis.text.x = element_text(size = 10),
+  theme(axis.text.x = element_text(size = 10),
     axis.text.y = element_text(size = 12),
     axis.title.y = element_text(size = 14),
     strip.text = element_text(size = 14),
@@ -1420,12 +1555,12 @@ class_plot
 #save as png
 ggsave(
   "C:/Users/ndane/OneDrive - USNH/Documents/R/Harvey_Lab/ARGprofiler/figures/Bacteria_Class_Barplot.png",
-  plot = class_plot, width = 12,height = 10, units = "in")
+  plot = class_plot, width = 9, height = 7, units = "in")
 
 #save as pdf
 ggsave(
   "C:/Users/ndane/OneDrive - USNH/Documents/R/Harvey_Lab/ARGprofiler/figures/Bacteria_Class_Barplot.pdf",
-  plot = class_plot, width = 12,height = 10, units = "in")
+  plot = class_plot, width = 9, height = 7, units = "in")
 
 
 #MAKE SAME GRAPH BUT BY FAMILY INSTEAD OF CLASS
@@ -1474,18 +1609,11 @@ family_colors <- c(
   "Pseudothioglobaceae" = "#D55E00")
 
 # Make stacked bar by month
-ggplot(motus4_long_meta,
-       aes(x = Location,
-           y = RelativeAbundance * 100,
-           fill = Family_grouped)) +
-  geom_bar(stat = "identity") +
+ggplot(motus4_long_meta, aes(x = Location, y = RelativeAbundance * 100,
+           fill = Family_grouped)) + geom_bar(stat = "identity") +
   facet_wrap(~Month, ncol = 1) +
-  labs(
-    x = "Location",
-    y = "Relative abundance (%)",
-    fill = "Bacterial Family") +
-  theme_classic() +
-  theme(
+  labs(x = "Location",y = "Relative abundance (%)", fill = "Bacterial Family") +
+  theme_classic() +theme(
     axis.text.x = element_text(size = 12),
     axis.text.y = element_text(size = 12),
     axis.title = element_text(size = 14),
@@ -1498,14 +1626,10 @@ ggplot(motus4_long_meta,
 family_taxa <- ggplot(motus4_long_meta,
                       aes(x = Location_Replicate,
                           y = RelativeAbundance * 100,
-                          fill = Family_grouped)) +
-  geom_col() +
+                          fill = Family_grouped)) + geom_col() +
   facet_wrap(~Month, ncol = 1) +
-  labs(
-    x = "Location and replicate number",
-    y = "Relative abundance (%)",
-    fill = "Bacterial Family"
-  ) +
+  labs(x = "Location and replicate number",y = "Relative abundance (%)",
+    fill = "Bacterial Family") +
   scale_x_discrete(
     labels = function(x) {
       location <- sub("-.*", "", x)
@@ -1516,8 +1640,7 @@ family_taxa <- ggplot(motus4_long_meta,
       ifelse(location == previous_location,
              replicate,
              paste(replicate, location, sep = "\n"))
-    }
-  ) +
+    }) +
   scale_fill_manual(values = family_colors) +
   theme_classic() +
   theme(
@@ -1525,8 +1648,7 @@ family_taxa <- ggplot(motus4_long_meta,
     axis.text.y = element_text(size = 12),
     axis.title.y = element_text(size = 14),
     strip.text = element_text(size = 14),
-    legend.position = "bottom"
-  )
+    legend.position = "bottom")
 
 family_taxa
 
@@ -1539,7 +1661,322 @@ family_plot
 #save plot
 ggsave(
   "C:/Users/ndane/OneDrive - USNH/Documents/R/Harvey_Lab/ARGprofiler/figures/Bacteria_Family_Barplot.png",
-  plot = family_plot, width = 12,height = 10, units = "in")
+  plot = family_plot, width = 9,height = 7, units = "in")
+
+
+#### ====================================================================== ####
+#PCOA OF MOTUS4 (MICROBIAL TAXONOMY) DATA with:
+
+#Each point represents one biological sample
+#Samples are grouped by tidal vs nontidal
+#Points are colored by site
+#Different shapes represent tidal vs nontidal
+#95% confidence ellipses surround each salinity group
+
+# Extract family from taxonomy
+family_data <- motus4_long_meta %>%
+  mutate(Family = sub(".*f__([^;]+).*", "\\1", Taxonomy))
+
+# Sum abundance by family within each sample
+family_abundance <- family_data %>%
+  group_by(sampleid, Family) %>%
+  summarise(Abundance = sum(Abundance), .groups = "drop")
+
+#convert family abundance data to wide format
+family_wide <- family_abundance %>%
+  pivot_wider(names_from = Family, values_from = Abundance, values_fill = 0)
+
+# Convert to matrix
+family_matrix <- family_wide %>%
+  column_to_rownames("sampleid") %>%
+  as.matrix()
+
+# Calculate Bray-Curtis dissimilarity
+bray_dist_family <- vegdist(family_matrix, method = "bray")
+
+# Perform PCoA
+pcoa_family <- cmdscale(bray_dist_family, k = 2, eig = TRUE, add = TRUE)
+
+# Calculate percentage of variation explained
+variance_family <- pcoa_family$eig /
+  sum(pcoa_family$eig[pcoa_family$eig > 0]) * 100
+
+# Create plotting dataframe
+pcoa_data_family <- as.data.frame(pcoa_family$points)
+
+colnames(pcoa_data_family) <- c("PCoA1", "PCoA2")
+
+pcoa_data_family$sampleid <- rownames(pcoa_data_family)
+
+pcoa_data_family$PCoA1 <- as.numeric(pcoa_data_family$PCoA1)
+pcoa_data_family$PCoA2 <- as.numeric(pcoa_data_family$PCoA2)
+
+#add in sample and site metadata
+
+#group sites based on tidal and nontidal
+weekly_metadata <- weekly_metadata %>%
+  mutate(
+    Site_type = case_when(
+      Location %in% c("CML", "JEL", "HILT", "NBL") ~ "Tidal",
+      Location %in% c("WIS", "MAIN", "LAMP") ~ "Nontidal"))
+
+#join in metadata
+pcoa_data_family <- pcoa_data_family %>%
+  left_join(
+    weekly_metadata %>%
+      select(sampleid, Location, Month, Site_type),by = "sampleid")
+
+#create PCoA plot
+pcoa_plot_family <- ggplot(pcoa_data_family, aes(x = PCoA1, y = PCoA2)) +
+  geom_point( # Points colored by location, shaped by tidal status
+    aes(color = Location, shape = Site_type), 
+    size = 8) +scale_shape_manual(name = "Site Type", values = c(
+      "Tidal" = 17, "Nontidal" = 16)) +
+  scale_color_manual(name = "Location",values = Site_palette) + # Color scale for locations
+  ggnewscale::new_scale_color() +   # Start a separate color scale for ellipses
+  stat_ellipse(aes(color = Site_type, fill = Site_type, group = Site_type),
+    geom = "polygon",alpha = 0.15,linewidth = 1.5,level = 0.9) +
+  scale_color_manual(name = "Ellipses",values = c(
+      "Tidal" = "lightblue", "Nontidal" = "pink")) +
+  scale_fill_manual(name = "Ellipses",values = c(
+      "Tidal" = "lightblue","Nontidal" = "pink")) +
+  theme_classic() +
+  labs( x = paste0("PCoA Axis 1 (",round(variance_family[1], 1),"%)"),
+    y = paste0("PCoA Axis 2 (",round(variance_family[2], 1),"%)")) +
+  theme(
+    legend.text = element_text(size = 9),
+    axis.title.x = element_text(size = 14),
+    axis.title.y = element_text(size = 14),
+    axis.text.x = element_text(size = 11),
+    axis.text.y = element_text(size = 12),
+    legend.position = "right")
+
+# Display plot
+pcoa_plot_family
+
+#save plot
+ggsave(
+  "C:/Users/ndane/OneDrive - USNH/Documents/R/Harvey_Lab/ARGprofiler/figures/PCoA_Bacteria_Family.png",
+  plot = pcoa_plot_family, width = 8, height = 6, units = "in")
+
+#PERMANOVA to test whether bacterial family composition differs between tidal and nontidal
+adonis2(bray_dist_family ~ Site_type,data = pcoa_data_family,permutations = 999)
+#R² = 0.49763 so tidal vs. nontidal classification explains approximately 49.8% of the variation in bacterial family composition among your samples
+#p = 0.001 so bacterial family composition differs significantly between tidal and nontidal sampling sites
+
+
+#NOW SEPARATE OUT TIDAL AND NONTIDAL SITES TO MAKE SEPARATE PCOA PLOTS OF THE BACTERIA FAMILIES IDENTIFIED
+# create data set for tidal sites
+pcoa_tidal <- pcoa_data_family %>%
+  filter(Site_type == "Tidal")
+
+# create data set for nontidal sites
+pcoa_nontidal <- pcoa_data_family %>%
+  filter(Site_type == "Nontidal")
+
+#create bacteria pcoa plot of tidal sites
+PCoA_Bacteria_Family_Tidal <- ggplot(pcoa_tidal, aes(x = PCoA1, y = PCoA2)) +
+  geom_point(aes(color = Location), size = 8) +
+  stat_ellipse(aes(color = Location, fill = Location, group = Location),
+    geom = "polygon", alpha = 0.15, linewidth = 1.2, level = 0.9) +
+  scale_color_manual(values = Site_palette) +
+  scale_fill_manual(values = Site_palette) +
+  theme_classic() +
+  labs(
+    title = "A. Tidal Sites",
+    x = paste0("PCoA Axis 1 (", round(variance_family[1], 1), "%)"),
+    y = paste0("PCoA Axis 2 (", round(variance_family[2], 1), "%)"),
+    color = "Location",
+    fill = "Location") + xlim(-1, 1) + ylim(-1, 1) + 
+  theme(axis.text.x = element_text(size = 12), axis.text.y = element_text(size = 12),
+        axis.title = element_text(size = 14), strip.text = element_text(size = 14),
+        legend.position = "bottom")
+
+PCoA_Bacteria_Family_Tidal
+
+#save plot
+ggsave(
+  "C:/Users/ndane/OneDrive - USNH/Documents/R/Harvey_Lab/ARGprofiler/figures/PCoA_Bacteria_Family_Tidal_Sites.png",
+  plot = PCoA_Bacteria_Family_Tidal, width = 8, height = 6, units = "in")
+
+
+#create bacteria pcoa plot of non tidal sites
+PCoA_Bacteria_Family_Nontidal <- ggplot(pcoa_nontidal, aes(x = PCoA1, y = PCoA2)) +
+  geom_point(aes(color = Location), size = 8) +
+  stat_ellipse(aes(color = Location, fill = Location, group = Location),
+               geom = "polygon", alpha = 0.15, linewidth = 1.2, level = 0.9) +
+  scale_color_manual(values = Site_palette) +
+  scale_fill_manual(values = Site_palette) +
+  theme_classic() +
+  labs(
+    title = "B. Nontidal Sites",
+    x = paste0("PCoA Axis 1 (", round(variance_family[1], 1), "%)"),
+    y = paste0("PCoA Axis 2 (", round(variance_family[2], 1), "%)"),
+    color = "Location",
+    fill = "Location") + xlim(-1, 1) + ylim(-1, 1) + 
+  theme(axis.text.x = element_text(size = 12), axis.text.y = element_text(size = 12),
+        axis.title = element_text(size = 14), strip.text = element_text(size = 14),
+        legend.position = "bottom")
+
+PCoA_Bacteria_Family_Nontidal
+
+#save plot
+ggsave(
+  "C:/Users/ndane/OneDrive - USNH/Documents/R/Harvey_Lab/ARGprofiler/figures/PCoA_Bacteria_Family_Nontidal_Sites.png",
+  plot = PCoA_Bacteria_Family_Nontidal, width = 8, height = 6, units = "in")
+
+#combine tidal and nontidal plot
+combined_bacteria_family_site_pcoas <- PCoA_Bacteria_Family_Tidal + PCoA_Bacteria_Family_Nontidal +
+  plot_layout(ncol = 2)
+
+combined_bacteria_family_site_pcoas
+
+#save combined plot
+ggsave(
+  "C:/Users/ndane/OneDrive - USNH/Documents/R/Harvey_Lab/ARGprofiler/figures/PCoA_Bacteria_Family_Tidal_Nontidal.png",
+  plot = combined_bacteria_family_site_pcoas, width = 12, height = 6, units = "in")
+
+
+#pcoa of bacteria family, colored by MONTH, ellipses around months
+pcoa_plot_family_month <- ggplot(pcoa_data_family,aes(x = PCoA1, y = PCoA2)) +
+  geom_point(aes( # Points colored by month, shaped by tidal status
+      color = Month, shape = Site_type), size = 8) +
+  scale_shape_manual(name = "Site Type", values = c("Tidal" = 17,"Nontidal" = 16)) +
+  scale_color_manual( # Color scale for months
+    name = "Month", values = Month_palette) +
+  ggnewscale::new_scale_color() + # Start a separate color scale for ellipses
+  stat_ellipse(aes( color = Month,fill = Month, group = Month),  # Ellipses colored and shaded by month
+    geom = "polygon",alpha = 0.15, linewidth = 1.5, level = 0.95) +
+  scale_color_manual(values = Month_palette) +
+  scale_fill_manual(values = Month_palette) +
+  theme_classic() +labs(x = paste0("PCoA Axis 1 (",round(variance_family[1], 1),"%)"),
+    y = paste0("PCoA Axis 2 (", round(variance_family[2], 1), "%)")) +
+  theme(
+    legend.text = element_text(size = 9),
+    axis.title.x = element_text(size = 14),
+    axis.title.y = element_text(size = 14),
+    axis.text.x = element_text(size = 11),
+    axis.text.y = element_text(size = 12),
+    legend.position = "right")
+
+# Display plot
+pcoa_plot_family_month
+
+ggsave(
+  "C:/Users/ndane/OneDrive - USNH/Documents/R/Harvey_Lab/ARGprofiler/figures/PCoA_Bacteria_Family_Month.png",
+  plot = pcoa_plot_family_month, width = 12,height = 10, units = "in")
+
+#PERMANOVA to test whether bacterial family composition differs by month
+adonis2(bray_dist_family ~ Month,data = pcoa_data_family,permutations = 999)
+#R² = 0.11347 so Sampling month explains approximately 11.3% of the variation in bacterial family composition.
+#p = 0.009
+#p-value < 0.05, so bacterial family composition differs among at least some of the sampling months.
+
+#Run pairwise PERMANOVA for each month to determine which month is different
+# Get all pairwise month combinations
+month_comparisons <- combn(
+  unique(pcoa_data_family$Month), 2,simplify = FALSE)
+
+# Run pairwise PERMANOVA
+pairwise_month_family <- map_dfr(month_comparisons,function(months) {
+    # Identify samples belonging to the two months
+    keep <- pcoa_data_family$Month %in% months
+    # Subset Bray-Curtis distance matrix
+    dist_subset <- as.dist(
+      as.matrix(bray_dist_family)[keep, keep])
+    # Subset metadata
+    metadata_subset <- pcoa_data_family[keep, ]
+    # Run PERMANOVA
+    result <- adonis2(
+      dist_subset ~ Month,
+      data = metadata_subset,
+      permutations = 999)
+    # Return results
+    tibble(
+      Month1 = as.character(months[1]),
+      Month2 = as.character(months[2]),
+      R2 = result$R2[1],
+      F_value = result$F[1],
+      p_value = result$`Pr(>F)`[1])})
+
+# Adjust p-values
+pairwise_month_family <- pairwise_month_family %>%
+  mutate(
+    p_adjusted = p.adjust(p_value, method = "BH"))
+
+# View results
+pairwise_month_family
+#September and December are significantly different (p = 0.036)
+
+
+#MAKE SEPARATE PCOAS BY MONTH FOR TIDAL AND NONTIDAL SITES
+#create bacteria pcoa plot of tidal sites
+PCoA_Bacteria_Family_Tidal_Month <- ggplot(pcoa_tidal, aes(x = PCoA1, y = PCoA2)) +
+  geom_point(aes(color = Month), size = 8) +
+  stat_ellipse(aes(color = Month, fill = Month, group = Month),
+               geom = "polygon", alpha = 0.15, linewidth = 1.2, level = 0.9) +
+  scale_color_manual(values = Month_palette) +
+  scale_fill_manual(values = Month_palette) +
+  theme_classic() +
+  labs(
+    title = "A. Tidal Sites",
+    x = paste0("PCoA Axis 1 (", round(variance_family[1], 1), "%)"),
+    y = paste0("PCoA Axis 2 (", round(variance_family[2], 1), "%)"),
+    color = "Month",
+    fill = "Month") + xlim(-1.2, 1) + ylim(-1, 1) +
+  theme(legend.text = element_text(size = 9),
+        axis.title.x = element_text(size = 14),
+        axis.title.y = element_text(size = 14),
+        axis.text.x = element_text(size = 11),
+        axis.text.y = element_text(size = 12),
+        legend.position = "right")
+
+PCoA_Bacteria_Family_Tidal_Month
+
+#save plot
+ggsave(
+  "C:/Users/ndane/OneDrive - USNH/Documents/R/Harvey_Lab/ARGprofiler/figures/PCoA_Bacteria_Family_Tidal_Month.png",
+  plot = PCoA_Bacteria_Family_Tidal_Month, width = 8, height = 6, units = "in")
+
+
+#create bacteria pcoa plot of nontidal sites
+PCoA_Bacteria_Family_nontidal_Month <- ggplot(pcoa_nontidal, aes(x = PCoA1, y = PCoA2)) +
+  geom_point(aes(color = Month), size = 8) +
+  stat_ellipse(aes(color = Month, fill = Month, group = Month),
+               geom = "polygon", alpha = 0.15, linewidth = 1.2, level = 0.9) +
+  scale_color_manual(values = Month_palette) +
+  scale_fill_manual(values = Month_palette) +
+  theme_classic() +
+  labs(
+    title = "B. Nontidal Sites",
+    x = paste0("PCoA Axis 1 (", round(variance_family[1], 1), "%)"),
+    y = paste0("PCoA Axis 2 (", round(variance_family[2], 1), "%)"),
+    color = "Month",
+    fill = "Month") + xlim(-1.2, 1) + ylim(-1, 1) +
+  theme(legend.text = element_text(size = 9),
+        axis.title.x = element_text(size = 14),
+        axis.title.y = element_text(size = 14),
+        axis.text.x = element_text(size = 11),
+        axis.text.y = element_text(size = 12),
+        legend.position = "right")
+
+PCoA_Bacteria_Family_nontidal_Month
+
+#save plot
+ggsave(
+  "C:/Users/ndane/OneDrive - USNH/Documents/R/Harvey_Lab/ARGprofiler/figures/PCoA_Bacteria_Family_Nontidal_Month.png",
+  plot = PCoA_Bacteria_Family_nontidal_Month, width = 8, height = 6, units = "in")
+
+#combine tidal and nontidal plot
+combined_bacteria_family_month_pcoas <- PCoA_Bacteria_Family_Tidal_Month + PCoA_Bacteria_Family_nontidal_Month +
+  plot_layout(ncol = 2)
+
+combined_bacteria_family_month_pcoas
+
+#save combined plot
+ggsave(
+  "C:/Users/ndane/OneDrive - USNH/Documents/R/Harvey_Lab/ARGprofiler/figures/PCoA_Bacteria_Family_Month_Tidal_Nontidal.png",
+  plot = combined_bacteria_family_month_pcoas, width = 12, height = 6, units = "in")
 
 
 

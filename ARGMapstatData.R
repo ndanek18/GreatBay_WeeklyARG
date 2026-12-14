@@ -129,6 +129,18 @@ names(mOTU_file_concat)[2] <- "RefSequence"
 colnames(mOTU_file_concat)[-1] <- paste0("mOTU_", colnames(mOTU_file_concat)[-1])
 
 #### ====================================================================== ####
+#REMOVE ANYTHING WITH A SAMPLE ID GREATER THAN 451 
+#(JUST KEEPING SEPT - DEC 2025 SAMPLES FOR THIS ANALYSIS)
+
+#only keep sample ids <= 451
+panres_file_concat <- panres_file_concat %>%
+  filter(sampleid <= 451)
+
+mOTU_fragment_concat<- mOTU_file_concat %>%
+  filter(sampleid <= 451)
+
+
+#### ====================================================================== ####
 #CALCULATE FRAGMENT COUNT SUMS 
 
 #calculate panres (ARG) total fragment sum for each sampleid (produces one sum per sampleid)
@@ -202,10 +214,8 @@ all_joined <- all_joined %>%
 #Check whether the seven ARGs exist in PanRes_metadata
 na_ARGs %>%
   distinct(RefSequence) %>%
-  left_join(
-    PanRes_metadata,
-    by = c("RefSequence" = "cluster_representative")
-  ) %>%
+  left_join(PanRes_metadata,
+    by = c("RefSequence" = "cluster_representative")) %>%
   select(RefSequence, class)
 #all 8 rows still have NA for class after joining directly to PanRes_metadata
 
@@ -213,8 +223,7 @@ na_ARGs %>%
 na_ARGs %>%
   ungroup() %>%
   distinct(RefSequence) %>%
-  anti_join(
-    PanRes_metadata,
+  anti_join(PanRes_metadata,
     by = c("RefSequence" = "cluster_representative"))
 #Three reference IDs are missing from PanRes_metadata:
 #pan_2197_v1.0.1, pan_13053_v1.0.1, pan_3602_v1.0.1 
@@ -336,7 +345,7 @@ ggplot(all_joined, aes(x = Location, y = fragmentCount, fill = class)) + all_bar
 
   
 #stacked bar plot of site vs standardized fragment count(to mOTU sums)
-#FOR POSTER
+#FOR RARGOM POSTER
 stacked_bar <- ggplot(all_joined, aes(x = Location, y = fragmentCount_prop_eachARG, fill = class)) + 
   all_bars + labs( x = "Site", y = " Cumulative standardized ARG fragment count", fill = "ARG Class") +
     scale_fill_manual(values = ARG_palette) + 
@@ -386,8 +395,11 @@ all_joined <- all_joined %>%
       paste(Location, DNA_Number, sep = "-"),
       levels = correct_order))
 
-#OPTION 1- GRAY RECTANGLES BEHIND EVERY OTHER SITE
-#HAVE REPLICTAE NUMBERS BELOW EACH
+# Create alternating gray backgrounds
+site_background <- data.frame(
+  xmin = c(3.5, 9.5, 15.5),
+  xmax = c(6.5, 12.5, 18.5))
+
 
 site_background <- data.frame(
   Location = unique(sub("-.*", "", all_joined$Location_Replicate))) %>%
@@ -397,8 +409,46 @@ site_background <- data.frame(
     xmax = site_number * 3 + 0.5) %>%
   filter(site_number %% 2 == 0)
 
-#make plot with gray rectangles in background
-ARG_class_rect1 <- ggplot(all_joined, aes(x = Location_Replicate,
+# Create ARG class plot with rectangles in background and no replicate numbers
+ARG_class_rect <- ggplot(all_joined,aes(x = Location_Replicate,
+                                        y = fragmentCount_prop_eachARG, fill = class)) +
+  geom_rect( # Gray rectangles behind alternating sites
+    data = site_background, aes(xmin = xmin, xmax = xmax,
+                                ymin = -Inf, ymax = Inf),
+    inherit.aes = FALSE,fill = "gray90",alpha = 0.5) +
+  geom_col(position = "stack") + # Stacked ARG class bars
+  labs(x = "Site", y = "Standardized ARG fragment count",
+       fill = "ARG Class") + scale_fill_manual(values = ARG_palette) +
+  scale_x_discrete( # Display site names only under the middle replicate
+    labels = function(x) {
+      location <- sub("-.*", "", x)
+      replicate <- sub(".*-", "", x)
+      ifelse(replicate == "2", location, "")}) +
+  facet_wrap(~Month, ncol = 1, nrow = 5) + theme_classic() +
+  theme(
+    legend.position = "bottom",
+    legend.title = element_text(size = 14, face = "bold"),
+    legend.text = element_text(size = 11),
+    axis.title.x = element_text(size = 14),
+    axis.title.y = element_text(size = 14),
+    axis.text.x = element_text(size = 11),
+    axis.text.y = element_text(size = 12),
+    strip.text = element_text(size = 14, face = "bold"))
+
+#combine bar graph and arrow panel
+ARG_class_rect <- plot_grid(ARG_class_rect,arrow_plot, ncol = 1, rel_heights = c(1, 0.08), align = "v")
+
+# Display plot
+ARG_class_rect
+
+#save plot
+ggsave(
+  "C:/Users/ndane/OneDrive - USNH/Documents/R/Harvey_Lab/ARGprofiler/figures/ARG_Class_Shaded_Barplot.png",
+  plot = ARG_class_rect, width = 10,height = 6, units = "in")
+
+#OPTION 2- HAVE REPLICTAE NUMBERS BELOW EACH
+
+ARG_class_replicates <- ggplot(all_joined, aes(x = Location_Replicate,
       y = fragmentCount_prop_eachARG,fill = class)) + geom_rect(data = site_background,
     aes(xmin = xmin, xmax = xmax,ymin = -Inf, ymax = Inf),
     inherit.aes = FALSE,fill = "gray90",alpha = 0.5) + all_bars +
@@ -428,39 +478,27 @@ ARG_class_rect1 <- ggplot(all_joined, aes(x = Location_Replicate,
     strip.text = element_text(size = 14, face = "bold")) 
 
 #combine bar graph and arrow panel
-ARG_class_rect1 <- plot_grid(ARG_class_rect1, arrow_plot, ncol = 1, rel_heights = c(1, 0.08), align = "v")
+ARG_class_replicates <- plot_grid(ARG_class_replicates, arrow_plot, ncol = 1, rel_heights = c(1, 0.08), align = "v")
 
-ARG_class_rect1
+ARG_class_replicates
 
 
-#OPTION 2 - VERTICAL LINES BETWEEN SITES WITH SITE REPLICATE NUMBERS
+#OPTION 3 - VERTICAL LINES BETWEEN SITES WITH SITE REPLICATE NUMBERS
 #NO GRAY RECTANGLES
 site_breaks <- which(
   sub("-.*", "", levels(factor(all_joined$Location_Replicate))[-1]) !=
-    sub("-.*", "", levels(factor(all_joined$Location_Replicate))[-length(levels(factor(all_joined$Location_Replicate)))])
-) + 0.5
+    sub("-.*", "", levels(factor(all_joined$Location_Replicate))[-length(levels(factor(all_joined$Location_Replicate)))])) + 0.5
 
 #make plot with vertical dotted lines, site replicate numbers no background rectangles
-ARG_class_lines <- ggplot(
-  all_joined,
-  aes(x = Location_Replicate,
-      y = fragmentCount_prop_eachARG,
-      fill = class)) + geom_vline(
-        xintercept = site_breaks,
-        linetype = "dotted",
-        color = "gray50",
-        linewidth = 0.5) +
-  all_bars +
-  labs(x = "Location and replicate",
-       y = "Standardized ARG fragment count",
-       fill = "ARG Class") +
-  scale_fill_manual(values = ARG_palette) +
-  scale_x_discrete(
-    labels = function(x) {
+ARG_class_lines <- ggplot(all_joined, aes(x = Location_Replicate, y = fragmentCount_prop_eachARG,
+      fill = class)) + geom_vline(xintercept = site_breaks,linetype = "dotted",
+        color = "gray50",linewidth = 0.5) +
+  all_bars + labs(x = "Location and replicate",
+       y = "Standardized ARG fragment count", fill = "ARG Class") +
+  scale_fill_manual(values = ARG_palette) + scale_x_discrete(labels = function(x) {
       location <- sub("-.*", "", x)
       replicate <- sub(".*-", "", x)
       previous_location <- c("", head(location, -1))
-      
       ifelse(
         location == previous_location,
         replicate,
@@ -483,53 +521,9 @@ ARG_class_lines <- plot_grid(ARG_class_lines,arrow_plot, ncol = 1, rel_heights =
 ARG_class_lines
 
 
-#OPTION 3 ARG BARPLOT WITH GRAY RECTANGLES BEHIND EVERY OTHER SITE
-#SITE REPLICATE NUMBERS REMOVED 
 
-# Create alternating gray backgrounds
-site_background <- data.frame(
-  xmin = c(3.5, 9.5, 15.5),
-  xmax = c(6.5, 12.5, 18.5))
-
-# Create ARG class plot with rectangles in background and no replicate numbers
-ARG_class_rect2 <- ggplot(all_joined,aes(x = Location_Replicate,
-      y = fragmentCount_prop_eachARG, fill = class)) +
-    geom_rect( # Gray rectangles behind alternating sites
-    data = site_background, aes(xmin = xmin, xmax = xmax,
-        ymin = -Inf, ymax = Inf),
-    inherit.aes = FALSE,fill = "gray90",alpha = 0.5) +
-  geom_col(position = "stack") + # Stacked ARG class bars
-  labs(x = "Site", y = "Standardized ARG fragment count",
-    fill = "ARG Class") + scale_fill_manual(values = ARG_palette) +
-  scale_x_discrete( # Display site names only under the middle replicate
-    labels = function(x) {
-      location <- sub("-.*", "", x)
-      replicate <- sub(".*-", "", x)
-      ifelse(replicate == "2", location, "")}) +
-  facet_wrap(~Month, ncol = 1, nrow = 4) + theme_classic() +
-  theme(
-    legend.position = "bottom",
-    legend.title = element_text(size = 14, face = "bold"),
-    legend.text = element_text(size = 11),
-    axis.title.x = element_text(size = 14),
-    axis.title.y = element_text(size = 14),
-    axis.text.x = element_text(size = 11),
-    axis.text.y = element_text(size = 12),
-    strip.text = element_text(size = 14, face = "bold"))
-
-#combine bar graph and arrow panel
-ARG_class_rect2 <- plot_grid(ARG_class_rect2,arrow_plot, ncol = 1, rel_heights = c(1, 0.08), align = "v")
-
-# Display plot
-ARG_class_rect2
-
-#save plot
-ggsave(
-  "C:/Users/ndane/OneDrive - USNH/Documents/R/Harvey_Lab/ARGprofiler/figures/ARG_Class_Shaded_Barplot.png",
-  plot = ARG_class_rect2, width = 10,height = 6, units = "in")
-
-#FOURTH OPTION: VERTICAL DOTTED LINES INSTEAD OF SHADED RECTANGLES TO DISTINGUISH SITES
-#SITE REPLICATE NUMBERS REMOVED
+#OPTION 4: VERTICAL DOTTED LINES INSTEAD OF SHADED RECTANGLES TO DISTINGUISH SITES
+#AND SITE REPLICATE NUMBERS REMOVED
 ARG_class_lines2 <- ggplot(all_joined,
   aes(x = Location_Replicate,y = fragmentCount_prop_eachARG,fill = class)) +
   geom_col(position = "stack") +
@@ -873,41 +867,21 @@ ggsave(
 
 #make same all_pcoa but with shaded ellipses
 All_pcoa_shaded <- ggplot(pcoa_points, aes(x = PCoA1, y = PCoA2)) +
-  # Points colored by location, shaped by tidal status
-  geom_point(aes(color = Location, shape = Shape), size = 6) +
-  scale_shape_manual(
-    name = "Site Type",
-    values = c(
-      "Tidal sites" = 17,
-      "Nontidal sites" = 16)) + # Color scale for locations
-  scale_color_manual(
-    name = "Location",
-    values = Site_palette) + # Start a separate color scale for ellipses
-  ggnewscale::new_scale_color() + stat_ellipse(
-    aes(
-      color = Shape,
-      fill = Shape,
-      group = Shape
-    ),
-    geom = "polygon",
-    alpha = 0.15,
-    linewidth = 1.5,
-    level = 0.95
-  ) +
-  
-  scale_color_manual(
-    name = "Ellipses",
-    values = c(
-      "Tidal sites" = "lightblue",
-      "Nontidal sites" = "pink")) +
-  scale_fill_manual(
-    name = "Ellipses",
-    values = c(
-      "Tidal sites" = "lightblue",
-      "Nontidal sites" = "pink"))  + theme_classic() +
+  stat_ellipse(aes(color = Shape, fill = Shape,group = Shape), # Ellipses first  so they go behind the points
+    geom = "polygon", alpha = 0.15, linewidth = 1.5, level = 0.95) +
+  scale_color_manual(name = "Ellipses",values = c(
+      "Tidal sites" = "lightblue","Nontidal sites" = "pink")) +
+  scale_fill_manual(name = "Ellipses",
+    values = c("Tidal sites" = "lightblue", "Nontidal sites" = "pink")) +
+  ggnewscale::new_scale_color() +
+  geom_point(aes(color = Location, shape = Shape),size = 6) +
+  scale_shape_manual(name = "Site Type", values = c(
+      "Tidal sites" = 17,"Nontidal sites" = 16)) +
+  scale_color_manual(name = "Location",
+    values = Site_palette) + theme_classic() +
   labs(x = paste0("PCoA Axis 1 (", PCoA1_percent, "%)"),
        y = paste0("PCoA Axis 2 (", PCoA2_percent, "%)")) +
-  xlim(-0.75, 1) + ylim(-1.5, 1.2) + theme(
+  xlim(-0.6, .9) + ylim(-1.2, 1.2) + theme(
     legend.text = element_text(size = 9),
     axis.title.x = element_text(size = 14),
     axis.title.y = element_text(size = 14),
@@ -1090,19 +1064,14 @@ PCoA1_percent_salty <- round(eig_percent_salty[1], 1)
 PCoA2_percent_salty <- round(eig_percent_salty[2], 1)
 
 #plot salty PCoA by Location
-Salty_pcoa_location <- ggplot(pcoa_points_salty, aes(x = PCoA1, y = PCoA2, color = Location)) +
-  geom_point(size = 6) +
-  theme_classic() +
+Salty_pcoa_location <- ggplot(pcoa_points_salty, aes(x = PCoA1, y = PCoA2, color = Location)) + 
+  stat_ellipse(aes(color = Location, fill = Location, group = Location),
+  geom = "polygon", alpha = 0.15, linewidth = 1.2,level = 0.9) +  
+  geom_point(size = 6) + theme_classic() +
   labs(title = "A. Tidal sites", 
     x = paste0("PCoA Axis 1 (", PCoA1_percent_salty, "%)"),
     y = paste0("PCoA Axis 2 (", PCoA2_percent_salty, "%)"),
-    color = "Location") + stat_ellipse(
-      aes(color = Location, fill = Location, group = Location),
-      geom = "polygon",
-      alpha = 0.15,
-      linewidth = 1.2,
-      level = 0.9
-    )  + theme_classic() +
+    color = "Location")  + theme_classic() +
   scale_color_manual(values = Site_palette) + scale_fill_manual(values = Site_palette) + 
   xlim(-1.5, 1) + ylim(-0.75, 0.75) + 
   theme(axis.text.x = element_text(size = 12), axis.text.y = element_text(size = 12),
@@ -1196,18 +1165,19 @@ PCoA2_percent_fresh <- round(eig_percent_fresh[2], 1)
 
 #plot fresh PCoA by Location
 Fresh_pcoa_location <- ggplot(pcoa_points_fresh, aes(x = PCoA1, y = PCoA2, color = Location)) +
+  stat_ellipse(
+    aes(color = Location, fill = Location, group = Location),
+    geom = "polygon",
+    alpha = 0.15,
+    linewidth = 1.2,
+    level = 0.9) +
   geom_point(size = 6) +theme_classic() +
   labs(title= "B. Nontidal sites",
     x = paste0("PCoA Axis 1 (", PCoA1_percent_fresh, "%)"),
     y = paste0("PCoA Axis 2 (", PCoA2_percent_fresh, "%)"),
-    color = "Location") + stat_ellipse(
-      aes(color = Location, fill = Location, group = Location),
-      geom = "polygon",
-      alpha = 0.15,
-      linewidth = 1.2,
-      level = 0.9)  + theme_classic() +
+    color = "Location")  + theme_classic() +
   scale_color_manual(values = Site_palette) + scale_fill_manual(values = Site_palette) +
-  xlim(-1.5, 1) + ylim(-0.75, 0.75) + 
+  xlim(-1, .8) + ylim(-0.2, 0.15) + 
   theme(axis.text.x = element_text(size = 12), axis.text.y = element_text(size = 12),
         axis.title = element_text(size = 14), strip.text = element_text(size = 14),
         legend.position = "bottom")
@@ -1728,18 +1698,21 @@ pcoa_data_family <- pcoa_data_family %>%
 
 #create PCoA plot
 pcoa_plot_family <- ggplot(pcoa_data_family, aes(x = PCoA1, y = PCoA2)) +
-  geom_point( # Points colored by location, shaped by tidal status
-    aes(color = Location, shape = Site_type), 
-    size = 8) +scale_shape_manual(name = "Site Type", values = c(
-      "Tidal" = 17, "Nontidal" = 16)) +
-  scale_color_manual(name = "Location",values = Site_palette) + # Color scale for locations
-  ggnewscale::new_scale_color() +   # Start a separate color scale for ellipses
   stat_ellipse(aes(color = Site_type, fill = Site_type, group = Site_type),
-    geom = "polygon",alpha = 0.15,linewidth = 1.5,level = 0.9) +
+               geom = "polygon",alpha = 0.15,linewidth = 1.5,level = 0.9) +
+  scale_color_manual(name = "Location",values = Site_palette) + # Color scale for locations
   scale_color_manual(name = "Ellipses",values = c(
       "Tidal" = "lightblue", "Nontidal" = "pink")) +
   scale_fill_manual(name = "Ellipses",values = c(
       "Tidal" = "lightblue","Nontidal" = "pink")) +
+  ggnewscale::new_scale_color() +   #start new color scale
+  geom_point( # Points colored by location, shaped by tidal status, added after ellipses to be in front
+        aes(color = Location, shape = Site_type), 
+        size = 8) +scale_shape_manual(name = "Site Type", values = c(
+          "Tidal" = 17, "Nontidal" = 16)) + 
+  scale_shape_manual(name = "Site Type",
+    values = c("Tidal" = 17, "Nontidal" = 16)) +
+  scale_color_manual(name = "Location", values = Site_palette) +
   theme_classic() +
   labs( x = paste0("PCoA Axis 1 (",round(variance_family[1], 1),"%)"),
     y = paste0("PCoA Axis 2 (",round(variance_family[2], 1),"%)")) +
@@ -1776,9 +1749,9 @@ pcoa_nontidal <- pcoa_data_family %>%
 
 #create bacteria pcoa plot of tidal sites
 PCoA_Bacteria_Family_Tidal <- ggplot(pcoa_tidal, aes(x = PCoA1, y = PCoA2)) +
-  geom_point(aes(color = Location), size = 8) +
   stat_ellipse(aes(color = Location, fill = Location, group = Location),
     geom = "polygon", alpha = 0.15, linewidth = 1.2, level = 0.9) +
+  geom_point(aes(color = Location), size = 8) +
   scale_color_manual(values = Site_palette) +
   scale_fill_manual(values = Site_palette) +
   theme_classic() +
@@ -1787,7 +1760,7 @@ PCoA_Bacteria_Family_Tidal <- ggplot(pcoa_tidal, aes(x = PCoA1, y = PCoA2)) +
     x = paste0("PCoA Axis 1 (", round(variance_family[1], 1), "%)"),
     y = paste0("PCoA Axis 2 (", round(variance_family[2], 1), "%)"),
     color = "Location",
-    fill = "Location") + xlim(-1, 1) + ylim(-1, 1) + 
+    fill = "Location") + xlim(-1, 1) + ylim(-.6, .6) + 
   theme(axis.text.x = element_text(size = 12), axis.text.y = element_text(size = 12),
         axis.title = element_text(size = 14), strip.text = element_text(size = 14),
         legend.position = "bottom")
@@ -1802,9 +1775,9 @@ ggsave(
 
 #create bacteria pcoa plot of non tidal sites
 PCoA_Bacteria_Family_Nontidal <- ggplot(pcoa_nontidal, aes(x = PCoA1, y = PCoA2)) +
-  geom_point(aes(color = Location), size = 8) +
   stat_ellipse(aes(color = Location, fill = Location, group = Location),
                geom = "polygon", alpha = 0.15, linewidth = 1.2, level = 0.9) +
+  geom_point(aes(color = Location), size = 8) +
   scale_color_manual(values = Site_palette) +
   scale_fill_manual(values = Site_palette) +
   theme_classic() +
@@ -1813,7 +1786,7 @@ PCoA_Bacteria_Family_Nontidal <- ggplot(pcoa_nontidal, aes(x = PCoA1, y = PCoA2)
     x = paste0("PCoA Axis 1 (", round(variance_family[1], 1), "%)"),
     y = paste0("PCoA Axis 2 (", round(variance_family[2], 1), "%)"),
     color = "Location",
-    fill = "Location") + xlim(-1, 1) + ylim(-1, 1) + 
+    fill = "Location") + xlim(.3, .65) + ylim(-.9, .9) + 
   theme(axis.text.x = element_text(size = 12), axis.text.y = element_text(size = 12),
         axis.title = element_text(size = 14), strip.text = element_text(size = 14),
         legend.position = "bottom")
@@ -1837,20 +1810,23 @@ ggsave(
   plot = combined_bacteria_family_site_pcoas, width = 12, height = 6, units = "in")
 
 
+
+
+#MONTH PLOTS
+
 #pcoa of bacteria family, colored by MONTH, ellipses around months
 pcoa_plot_family_month <- ggplot(pcoa_data_family,aes(x = PCoA1, y = PCoA2)) +
-  geom_point(aes( # Points colored by month, shaped by tidal status
-      color = Month, shape = Site_type), size = 8) +
-  scale_shape_manual(name = "Site Type", values = c("Tidal" = 17,"Nontidal" = 16)) +
-  scale_color_manual( # Color scale for months
-    name = "Month", values = Month_palette) +
-  ggnewscale::new_scale_color() + # Start a separate color scale for ellipses
-  stat_ellipse(aes( color = Month,fill = Month, group = Month),  # Ellipses colored and shaded by month
-    geom = "polygon",alpha = 0.15, linewidth = 1.5, level = 0.95) +
+  stat_ellipse(aes(color = Month, fill = Month, group = Month), # Ellipses first  so they go behind points
+    geom = "polygon", alpha = 0.15, linewidth = 1.5, level = 0.95) +
   scale_color_manual(values = Month_palette) +
   scale_fill_manual(values = Month_palette) +
+  ggnewscale::new_scale_color() +
+  geom_point(aes(color = Month, shape = Site_type),#add points now so they're in front
+    size = 8) +
+  scale_shape_manual(name = "Site Type", values = c("Tidal" = 17,"Nontidal" = 16)) +
+  scale_color_manual(name = "Month", values = Month_palette) +
   theme_classic() +labs(x = paste0("PCoA Axis 1 (",round(variance_family[1], 1),"%)"),
-    y = paste0("PCoA Axis 2 (", round(variance_family[2], 1), "%)")) +
+                        y = paste0("PCoA Axis 2 (", round(variance_family[2], 1), "%)")) +
   theme(
     legend.text = element_text(size = 9),
     axis.title.x = element_text(size = 14),

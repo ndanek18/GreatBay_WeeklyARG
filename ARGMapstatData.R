@@ -409,6 +409,22 @@ site_background <- data.frame(
     xmax = site_number * 3 + 0.5) %>%
   filter(site_number %% 2 == 0)
 
+#identify replicates with missing data
+missing_samples <- data.frame(
+  Location_Replicate = c("LAMP-1", "LAMP-1", "LAMP-2", "LAMP-3"),
+  Month = c("November", "December", "December", "December"),
+  y = 105)
+
+#assign order of months
+#motus4_long_meta$Month <- factor(
+  #motus4_long_meta$Month,
+  #levels = c("September", "October", "November", "December"))
+
+missing_samples$Month <- factor(
+  missing_samples$Month,
+  levels = c("September", "October", "November", "December"))
+
+
 # Create ARG class plot with rectangles in background and no replicate numbers
 ARG_class_rect <- ggplot(all_joined,aes(x = Location_Replicate,
                                         y = fragmentCount_prop_eachARG, fill = class)) +
@@ -417,6 +433,12 @@ ARG_class_rect <- ggplot(all_joined,aes(x = Location_Replicate,
                                 ymin = -Inf, ymax = Inf),
     inherit.aes = FALSE,fill = "gray90",alpha = 0.5) +
   geom_col(position = "stack") + # Stacked ARG class bars
+  geom_text( #add stars where we are missing data
+    data = missing_samples,
+    aes(x = Location_Replicate, y = 0.005),
+    label = "*",
+    size = 6,
+    inherit.aes = FALSE) +
   labs(x = "Site", y = "Standardized ARG fragment count",
        fill = "ARG Class") + scale_fill_manual(values = ARG_palette) +
   scale_x_discrete( # Display site names only under the middle replicate
@@ -1445,14 +1467,18 @@ unique(motus4_long_meta$Class_grouped)
 
 #assign color blind friendly colors
 class_colors <- c(
-  "Alphaproteobacteria" = "#0072B2", 
-  "Gammaproteobacteria" = "#D55E00",
-  "Bacteroidia" = "#E69F00",
-  "Actinomycetes" = "#CC79A7",
-  "Verrucomicrobiia" = "#009E73",
-  "Other" = "#BDBDBD",
-  "Acidimicrobiia" = "#56B4E9",
-  "Poseidoniia" = "#F0E442")
+  "#0072B2", 
+  "#D55E00",
+  "#E69F00",
+  "#CC79A7",
+  "#009E73",
+  "#F0E442",
+  "#56B4E9",
+  "#BDBDBD",
+  "brown",
+  "blue")
+
+
 
 
 #bar graph with replicates stacked on each other
@@ -1490,28 +1516,52 @@ motus4_long_meta <- motus4_long_meta %>%
       paste(Location, DNA_Number, sep = "-"),
       levels = correct_order))
 
-#graph with replicates next to each other
-class_taxa <- ggplot(motus4_long_meta,aes(x = Location_Replicate,
-                                          y = RelativeAbundance * 100,
-                                       fill = Class_grouped)) +
-  geom_col() + facet_wrap(~Month, ncol = 1) +
-  labs(x = "Location and replicate number", y = "Relative abundance (%)",
-    fill = "Bacterial Class") +
-  scale_x_discrete(labels = function(x) {
+
+#identify replicates with missing data
+missing_samples <- data.frame(
+  Location_Replicate = c("LAMP-1", "LAMP-1", "LAMP-2", "LAMP-3"),
+  Month = c("November", "December", "December", "December"),
+  y = 105)
+
+#assign order of months
+motus4_long_meta$Month <- factor(
+  motus4_long_meta$Month,
+  levels = c("September", "October", "November", "December"))
+
+missing_samples$Month <- factor(
+  missing_samples$Month,
+  levels = c("September", "October", "November", "December"))
+
+#graph of bacteria class with replicates next to each other
+class_taxa <- ggplot(motus4_long_meta,
+                     aes(x = Location_Replicate,
+                         y = RelativeAbundance * 100,
+                         fill = Class_grouped)) +
+  geom_col() + geom_text( #add stars to replicates with missing data
+    data = missing_samples,
+    aes(x = Location_Replicate, y = 15),
+    label = "*",
+    size = 6,
+    inherit.aes = FALSE
+  ) +
+  facet_wrap(~Month, ncol = 1) +
+  labs(x = "Location", 
+       y = "Relative abundance (%)",
+       fill = "Bacterial Class") +
+  scale_x_discrete(
+    labels = function(x) {
       location <- sub("-.*", "", x)
       replicate <- sub(".*-", "", x)
-      previous_location <- c("", head(location, -1))
-      ifelse(location == previous_location,
-             replicate,
-             paste(replicate, location, sep = "\n"))
+      ifelse(replicate == "2", location, "")
     }) +
-  scale_fill_manual(values = class_colors) +
   theme_classic() +
-  theme(axis.text.x = element_text(size = 10),
+  theme(
+    axis.text.x = element_text(size = 10),
     axis.text.y = element_text(size = 12),
     axis.title.y = element_text(size = 14),
     strip.text = element_text(size = 14),
-    legend.position = "bottom")
+    legend.position = "bottom"
+  ) +scale_fill_manual(values = class_colors)
 
 # Display graph
 class_taxa
@@ -1559,24 +1609,25 @@ unique(motus4_long_meta$Family_grouped)
 
 #Assign color-blind-friendly colors
 family_colors <- c(
-  "Other" = "#BDBDBD",
-  "Burkholderiaceae" = "#882255", 
-  "Methylophilaceae" = "#E69F00",
-  "Nanopelagicaceae" = "#332288",
-  "UBA953" = "#117733",
-  "Flavobacteriaceae" = "#D55E00",
-  "Pelagibacteraceae" = "#56B4E9",
-  "Microbacteriaceae" = "#0072B2",
-  "Unclassified" = "#666666",
-  "Puniceispirillaceae" = "#999933",
-  "Rhodobacteraceae" = "#009E73",
-  "Schleiferiaceae" = "#AA4499",
-  "Pseudohongiellaceae" = "#44AA99",
-  "Actinomarinaceae" = "#DDCC77",
-  "D2472" = "#F0E442",
-  "Azotimanducaceae" = "#CC79A7",
-  "Poseidoniaceae" = "#88CCEE",
-  "Pseudothioglobaceae" = "#D55E00")
+  "#666666",
+  "#BDBDBD",
+  "#88CCEE",
+  "#E69F00",
+  "#332288",
+  "#117733",
+  "#D55E00",
+  "brown",
+  "#DDCC77",
+  "#999933",
+  "#009E73",
+  "#AA4499",
+  "#44AA99",
+  "#882255", 
+  "#0072B2",
+  "#CC79A7",
+  "yellow",
+  "orange4", 
+  "blue")
 
 # Make stacked bar by month
 ggplot(motus4_long_meta, aes(x = Location, y = RelativeAbundance * 100,
@@ -1597,28 +1648,26 @@ family_taxa <- ggplot(motus4_long_meta,
                       aes(x = Location_Replicate,
                           y = RelativeAbundance * 100,
                           fill = Family_grouped)) + geom_col() +
+  geom_text( #add stars to replicates with missing data
+    data = missing_samples,
+    aes(x = Location_Replicate, y = 15),
+    label = "*",size = 6, inherit.aes = FALSE) +  
   facet_wrap(~Month, ncol = 1) +
-  labs(x = "Location and replicate number",y = "Relative abundance (%)",
+  labs(x = "Location",y = "Relative abundance (%)",
     fill = "Bacterial Family") +
   scale_x_discrete(
     labels = function(x) {
       location <- sub("-.*", "", x)
       replicate <- sub(".*-", "", x)
-      
-      previous_location <- c("", head(location, -1))
-      
-      ifelse(location == previous_location,
-             replicate,
-             paste(replicate, location, sep = "\n"))
-    }) +
-  scale_fill_manual(values = family_colors) +
-  theme_classic() +
+      ifelse(replicate == "2", location, "")
+    }) + theme_classic() +
   theme(
     axis.text.x = element_text(size = 10),
     axis.text.y = element_text(size = 12),
     axis.title.y = element_text(size = 14),
     strip.text = element_text(size = 14),
-    legend.position = "bottom")
+    legend.position = "bottom") + 
+  scale_fill_manual(values = family_colors)
 
 family_taxa
 

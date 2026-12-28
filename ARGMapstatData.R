@@ -132,10 +132,11 @@ colnames(mOTU_file_concat)[-1] <- paste0("mOTU_", colnames(mOTU_file_concat)[-1]
 #REMOVE ANYTHING WITH A SAMPLE ID GREATER THAN 451 
 #(JUST KEEPING SEPT - DEC 2025 SAMPLES FOR THIS ANALYSIS)
 
-#only keep sample ids <= 451
+#only keep sample ids <= 451 in panres data
 panres_file_concat <- panres_file_concat %>%
   filter(sampleid <= 451)
 
+#only keep sample ids <= 451 in microbial data
 mOTU_fragment_concat<- mOTU_file_concat %>%
   filter(sampleid <= 451)
 
@@ -305,11 +306,11 @@ ARG_palette <- c(
   "#B8B8E8", 
   "#A8D5BA", 
   "#F6C98B",  
-  "#C4A58A",
   "#A6CEE3",  
   "#6FB5AA", 
-  "#F4A582",  
-  "#EBC0C8")
+  "#EBC0C8",
+  "#F4A582",
+  "#C4A58A")
 
 Site_palette <- c(
   "LAMP" = "#332288",  
@@ -349,7 +350,7 @@ ggplot(all_joined, aes(x = Location, y = fragmentCount, fill = class)) + all_bar
 stacked_bar <- ggplot(all_joined, aes(x = Location, y = fragmentCount_prop_eachARG, fill = class)) + 
   all_bars + labs( x = "Site", y = " Cumulative standardized ARG fragment count", fill = "ARG Class") +
     scale_fill_manual(values = ARG_palette) + 
-  facet_wrap(~Month, ncol = 1, nrow = 4) +  theme(
+  facet_wrap(~Month, ncol = 1, nrow = 5) +  theme(
     legend.position = "bottom",
     legend.title = element_text(size = 14, face = "bold"),
     legend.text = element_text(size = 11), 
@@ -1583,6 +1584,42 @@ ggsave(
   plot = class_plot, width = 9, height = 7, units = "in")
 
 
+
+#create summary table of mean relative abundance (%) for each bacterial class, by location and month
+
+#add together the abundances of all taxa belonging to the same bacterial class within each replicate
+#then calculate the mean and standard deviation across replicates
+class_abundance_summary <- motus4_long_meta %>%
+  group_by(Month, Location, Location_Replicate, Class_grouped) %>%
+  summarise(
+    Replicate_abundance = sum(RelativeAbundance * 100, na.rm = TRUE),
+    .groups = "drop") %>%
+  group_by(Month, Location, Class_grouped) %>%
+  summarise(
+    Mean_abundance = mean(Replicate_abundance, na.rm = TRUE),
+    SD = sd(Replicate_abundance, na.rm = TRUE),
+    .groups = "drop")
+
+
+
+#create wide summary table where each bacterial class gets its own column.
+class_abundance_wide <- class_abundance_summary %>%
+  select(Month, Location, Class_grouped, Mean_abundance) %>%
+  pivot_wider(
+    names_from = Class_grouped,
+    values_from = Mean_abundance,
+    values_fill = 0)
+
+
+#export both tables to excel
+write_xlsx(
+  list(
+    Summary_Long = class_abundance_summary,
+    Summary_Wide = class_abundance_wide),
+  "Bacterial_Class_Abundance.xlsx")
+
+
+
 #MAKE SAME GRAPH BUT BY FAMILY INSTEAD OF CLASS
 
 # Extract family from taxonomy
@@ -1681,6 +1718,38 @@ family_plot
 ggsave(
   "C:/Users/ndane/OneDrive - USNH/Documents/R/Harvey_Lab/ARGprofiler/figures/Bacteria_Family_Barplot.png",
   plot = family_plot, width = 9,height = 7, units = "in")
+
+#create summary table of mean relative abundance (%) for each bacterial Family, by location and month
+
+#add together the abundances of all taxa belonging to the same bacterial Family within each replicate
+#then calculate the mean and standard deviation across replicates
+family_abundance_summary <- motus4_long_meta %>%
+  group_by(Month, Location, Location_Replicate, Family_grouped) %>%
+  summarise(
+    Replicate_abundance = sum(RelativeAbundance * 100, na.rm = TRUE),
+    .groups = "drop") %>%
+  group_by(Month, Location, Family_grouped) %>%
+  summarise(
+    Mean_abundance = mean(Replicate_abundance, na.rm = TRUE),
+    SD = sd(Replicate_abundance, na.rm = TRUE),
+    .groups = "drop")
+
+
+#create wide summary table where each bacterial Family gets its own column.
+family_abundance_wide <- family_abundance_summary %>%
+  select(Month, Location, Family_grouped, Mean_abundance) %>%
+  pivot_wider(
+    names_from = Family_grouped,
+    values_from = Mean_abundance,
+    values_fill = 0)
+
+
+#export both tables to excel
+write_xlsx(
+  list(
+    Summary_Long = family_abundance_summary,
+    Summary_Wide = family_abundance_wide),
+  "Bacterial_Family_Abundance.xlsx")
 
 
 #### ====================================================================== ####
